@@ -94,11 +94,11 @@ SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
 
 # ------ WI2025 ---------
-# TERM_NUMBER = '202502'      # TERM OF DATA
-# STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
-# STATE_NAME = 'WISCONSIN' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
-# STATE_ABR = 'WI'
-# DATA_YEAR = TERM_NUMBER[:4] 
+TERM_NUMBER = '202502'      # TERM OF DATA
+STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
+STATE_NAME = 'WISCONSIN' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
+STATE_ABR = 'WI'
+DATA_YEAR = TERM_NUMBER[:4] 
 # SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
 
@@ -121,11 +121,11 @@ SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
 
 #------ UTAH -------
-TERM_NUMBER = '202602'      # TERM OF DATA
-STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
-STATE_NAME = 'UTAH' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
-STATE_ABR = 'UT'
-DATA_YEAR = TERM_NUMBER[:4] 
+# TERM_NUMBER = '202602'      # TERM OF DATA
+# STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
+# STATE_NAME = 'UTAH' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
+# STATE_ABR = 'UT'
+# DATA_YEAR = TERM_NUMBER[:4] 
 
 
 #------ INDIANA -------
@@ -147,6 +147,13 @@ DATA_YEAR = TERM_NUMBER[:4]
 # DATA_YEAR = TERM_NUMBER[:4] 
 # SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
+
+# ------ MAINE ---------
+# TERM_NUMBER = '202502'      # TERM OF DATA
+# STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
+# STATE_NAME = 'LOUSIANA' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
+# STATE_ABR = 'LA'
+# DATA_YEAR = TERM_NUMBER[:4] 
 
 
 #===============================================================
@@ -175,6 +182,8 @@ print("DATA_ROOT =", DATA_ROOT)
 # FILE FOLDERS-- will be created if not exist
 #---------------------------------------------------------------
 DATA_ROOT = Path(DATA_ROOT)
+
+OUTDIR = Path(DATA_ROOT / 'OUTPUT')
 
 ORIGINAL_FILES = DATA_ROOT / "original_files"
 # REJECTED_FILES = DATA_ROOT / "rejected_files"

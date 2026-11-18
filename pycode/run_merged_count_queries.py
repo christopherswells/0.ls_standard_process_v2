@@ -22,6 +22,7 @@ Additional QA outputs:
 
 from pathlib import Path
 import os
+
 import re
 import sys
 
@@ -230,8 +231,8 @@ def _build_scatter_detail_query(row, columns):
 
     conditions = [
         _nullable_text_condition("mc.D_SUBJECT", subject),
-        _nullable_text_condition("mc.M_TEST_NAME", test_name),
-        _nullable_text_condition("TRIM(mc.D_GRADE::VARCHAR)", grade),
+        _nullable_text_condition("TRIM(mc.M_TEST_NAME)", test_name),
+        _nullable_text_condition("mc.D_GRADE_CLEAN::VARCHAR", grade),
         _nullable_text_condition("TRIM(mc.D_AGENCYCODE::VARCHAR)", agency_code),
         "mc.MATCH_TYPE <> 'UNMATCHED'",
         "mc.M_IRIT IS NOT NULL",
@@ -412,7 +413,8 @@ variables = {
 }
 
 OUTMERGEDCOUNTS = os.path.join(
-    DATA_ROOT,
+    # DATA_ROOT,
+    OUTDIR,
     STATE_ABR + DATA_YEAR + "_merged_counts.xlsx",
 )
 

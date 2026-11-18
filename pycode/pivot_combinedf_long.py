@@ -1157,25 +1157,40 @@ if not removed_records.empty and "REMOVAL_REASON" in removed_records.columns:
 # SAVE OUTPUT
 # =========================================================
 
+# df_wide.to_parquet(
+#     DATA_ROOT / "OUTPUT" / "df_wide.parquet",
+#     index=False,
+# )
+
+# df_long.to_parquet(
+#     DATA_ROOT / "df_long.parquet",
+#     index=False,
+# )
+
+# removed_records.to_parquet(
+#     DATA_ROOT / "removed_records.parquet",
+#     index=False,
+# )
+
 df_wide.to_parquet(
-    DATA_ROOT / "df_wide.parquet",
+    OUTDIR / "df_wide.parquet",
     index=False,
 )
 
 df_long.to_parquet(
-    DATA_ROOT / "df_long.parquet",
+    OUTDIR / "df_long.parquet",
     index=False,
 )
 
 removed_records.to_parquet(
-    DATA_ROOT / "removed_records.parquet",
+    OUTDIR / "removed_records.parquet",
     index=False,
 )
 
 print("\nOutput files written:")
-print(DATA_ROOT / "df_wide.parquet")
-print(DATA_ROOT / "df_long.parquet")
-print(DATA_ROOT / "removed_records.parquet")
+print(OUTDIR / "df_wide.parquet")
+print(OUTDIR / "df_long.parquet")
+print(OUTDIR / "removed_records.parquet")
 
 
 
@@ -1186,7 +1201,7 @@ print(DATA_ROOT / "removed_records.parquet")
 flagged = df_long.loc[df_long['FLAG_REASON'].notna()].copy()
 
 # Write to Excel
-flagged_file = DATA_ROOT / "flagged_records.xlsx"
+flagged_file = OUTDIR / "flagged_records.xlsx"
 
 with pd.ExcelWriter(flagged_file, engine="openpyxl") as writer:
     flagged.to_excel(

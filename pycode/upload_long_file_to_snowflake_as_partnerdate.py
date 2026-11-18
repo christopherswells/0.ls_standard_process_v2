@@ -37,7 +37,8 @@ if "df_long" in globals() and isinstance(df_long, pd.DataFrame):
     pass
 else:
     # df_long_with_settings = pd.read_parquet(Path(DATA_ROOT) / "df_long.parquet")
-    df_long = pd.read_parquet(Path(DATA_ROOT) / "df_long.parquet") 
+    # df_long = pd.read_parquet(Path(DATA_ROOT) / "df_long.parquet") 
+    df_long = pd.read_parquet(Path(OUTDIR) / "df_long.parquet") 
     
     
 # ----------------------------------------
@@ -113,7 +114,7 @@ CONN.close()
 if "df_wide" in globals() and isinstance(df_wide, pd.DataFrame):
     pass
 else:
-    df_wide = pd.read_parquet(Path(DATA_ROOT) / "df_wide.parquet")
+    df_wide = pd.read_parquet(Path(OUTDIR) / "df_wide.parquet")
     
     
 CONN = establish_snowflake_connector(SNOWFLAKEUSER, ROLE, WAREHOUSE, DATABASE = DATABASE, SCHEMA = SCHEMA)
