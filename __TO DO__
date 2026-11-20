@@ -4,54 +4,34 @@ settings.py
 parse_partner_files_to_working.py -- checks structure
 create_combined_file.py -- creates combined file in excel
 pivot_combineddf_long.py -- pivots to long and saves both long and wide as parquet
-uploade_long_file_to_snowflake.py (also uploads settings and wide?)
-missingness_counts.py  (should be combined with df_long_counts)
-df_long_counts.py
+upload_long_file_to_snowflake.py (also uploads settings and wide?)
+upload_settings_to_snowflake.py
+run_merge_linking_study_to_studysample_qa_v2.py
+run_merged_count_queries.py
+
+-- ready to process-------------------
+upload_settings_to_snowflake.py (rerun when cuts/demo subjecct names known)
+create_cuts_demo_worksheets_v2.py
 
 
-clean_long_df.py  --> this logic moved to pivot_combined_df.
+--- TODO---------------
+redo pre-checks that were using removed_records ()
+add match_type to final output
+add final counts and correlations from final output
 
--for partner counts
-missingness_counts.py
-df_long_counts.py
+where and how to add ad-hoc code to process
+eg. drop studies no longer conducted--> settings 
+        (ADDED --DROP TO D_SUBJECT IN SETTINGS AND RELOADED SETTINGS FOR OKLAHOMA)
+eg. OK had converted_ss in file.  converted for now in combined_file.
+eg. remove records that are flagged 
+
+adjust pl/race to load by district (does index still get used?  if so, how to know if changes necessary? )
+
+add term into merge, settings,  etc.
+
+run MAP data (and merge, counts, etc.)  from dynamic table instead of query of base tables
+(does dynamic table have all filds?)
 
 
--for merged data
-upload_long_file_to_snowflake_as_partnerdate.py (sic)
+BEST WAY TO BACKUP
 
--for posterity in snowflake
-upload_settings_xl_to_snowflake.py -- upload settings table. not done yet for WI or PA.
-upload_combined_to_snowflake_via_stage.py -- uploads the original partner data in combined format
-
-
-
-
-
-
-MAP DATA
- * query from tables in sql-- moved to py-done.
- * query from python using form fill-- better.  use settings table to select grade, etc. for each test
- * 
- 
- partner data
- * add _clean for each columns
- * original cols as text
- * new cols to match map growth and/or output
- * make fields Int64 or Date, etc.
- 
- Settings_xl added to snowflake
- 
- 
- todo: 
- MERGE -- run in Python
- 
- MERGE COUNTS,  including map counts and partner coutns percent merged -- run in Python
- 
- Counts of potential matches by Grade
- 
- template fields:
- 
- 
- EXACT DUPLICATES COMPARISON USES ALL COLUMNS. LIMIT TO MERGE COLS(iDS, NAMES, DOB)
- 
- 

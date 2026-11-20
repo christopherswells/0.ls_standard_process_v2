@@ -28,10 +28,10 @@ from common.ls_map_count_functions import *
 #  ADDITIONAL SETTINGS
 #------------------------------------------------------------------------------
 
-STUDY_TYPE = 'EOC'
+STUDY_TYPE = 'EOG'  #EOG/SPANISH/EOC... check use.  I don't recall need for both.
 
 # USING 'HS' IN CUTS FILE FOR CLARITY.  EOC/EOG LOOK VERY SIMILAR IN THE FILE.
-SETTINGS_STUDY_TYPE = 'HS'   #USED IN QUERY OF PARTICULAR STUDY (EOG/HS/TSIA/SPANISH)
+SETTINGS_STUDY_TYPE = 'EOG'   #USED IN QUERY OF PARTICULAR STUDY (EOG/HS/TSIA/SPANISH)
 
 
 
@@ -39,16 +39,17 @@ SETTINGS_STUDY_TYPE = 'HS'   #USED IN QUERY OF PARTICULAR STUDY (EOG/HS/TSIA/SPA
 #  STANDARD PATHS AND FILES
 #------------------------------------------------------------------------------
 
+# LOOKS LIKE STANDARD:  DATA ROOT IN STUDY YEAR, FILENAMES USE DATA YEAR
 # STANDARD LOCATION IN S:\\{STUDY_YEAR}\{ST}
 DATA_ROOT = os.path.join(SDRIVE, STUDY_YEAR, STATE_ABR)
 
 
 # NAME OF SNWFLAKE TABLES TO LOAD COMPLETED WORKSHEETS
 # FOR MERGING ADJUSTED FIELDS BACK TO DATA
-sex_table_name =  f"{STATE_ABR}{STUDY_YEAR}_worksheet_sex_{STUDY_TYPE}"
-pl_table_name =  f"{STATE_ABR}{STUDY_YEAR}_worksheet_pl_{STUDY_TYPE}"
-race_table_name =  f"{STATE_ABR}{STUDY_YEAR}_worksheet_race_{STUDY_TYPE}"
-pre_worksheet_scores_table_name = f"{STATE_ABR}{STUDY_YEAR}_pre_worksheet_scores_{STUDY_TYPE}"
+sex_table_name =  f"{STATE_ABR}{DATA_YEAR}_worksheet_sex_{STUDY_TYPE}"
+pl_table_name =  f"{STATE_ABR}{DATA_YEAR}_worksheet_pl_{STUDY_TYPE}"
+race_table_name =  f"{STATE_ABR}{DATA_YEAR}_worksheet_race_{STUDY_TYPE}"
+pre_worksheet_scores_table_name = f"{STATE_ABR}{DATA_YEAR}_pre_worksheet_scores_{STUDY_TYPE}"
 
 
 sex_table_name.replace('"', '')
@@ -58,9 +59,10 @@ race_table_name.replace('"', '')
 print(repr(race_table_name))
 
 
-#OUTPUT-- both studysample_{TYPE}_QA and studysample_{type} created
-studysample_table_name = f"{STATE_ABR}{STUDY_YEAR}_STUDYSAMPLE_{STUDY_TYPE}"
-studysample_qa_table_name = f"{STATE_ABR}{STUDY_YEAR}_STUDYSAMPLE_{STUDY_TYPE}_QA"
+# IN/OUT TABLE NAMES IN SNOWFLAKE
+studysample_table_name = f"{STATE_ABR}{DATA_YEAR}_STUDYSAMPLE_QA"
+# studysample_table_name = f"{STATE_ABR}{DATA_YEAR}_STUDYSAMPLE_{STUDY_TYPE}"
+studysample_qa_table_name = f"{STATE_ABR}{DATA_YEAR}_STUDYSAMPLE_{STUDY_TYPE}_QA"
 
 
 #------------------------------------------------------------------------------
@@ -136,24 +138,17 @@ race_mapping = pd.read_excel(
 
 
 #------------------------------------------------------------------------------
-# from snowflake get studysample_df 
+# From Snowflake get studysample_df
 #------------------------------------------------------------------------------
 
 query = f"""
-select *
-
-from research_prd_grd_db.linking_studies.tx2026_studysample_qa
-
-where match_type <> 'UNMATCHED'
-  and D_ss is not null
-  and settings_study_type = '{SETTINGS_STUDY_TYPE}'
-
-order by M_student_business_identifier
+SELECT *
+FROM research_prd_grd_db.linking_studies.{studysample_table_name}
+WHERE match_type <> 'UNMATCHED'
+  AND D_ss IS NOT NULL
+  AND settings_study_type = '{SETTINGS_STUDY_TYPE}'
+ORDER BY M_student_business_identifier
 """
-
-
-
-
 
 studysample_df = query_snowflake(
     query,
@@ -652,49 +647,6 @@ studysample_withcuts = studysample_withcuts.merge(
 
 
 
-
-#------------------------------------------------------------------------------
-# PL REVIEW
-#
-# Includes the incoming district PL field when it is available.
-#------------------------------------------------------------------------------
-
-# pl_columns = [
-#     'D_SUBJECT',
-#     'D_GRADE_CLEAN',
-#     'CUTS_PROFICIENCY_LEVEL',
-#     'CUTS_PROFICIENCY_NAME',
-#     'PL_CODE',
-#     'PL_DESC'
-# ]
-
-
-# # Include these optional source columns when present
-
-# optional_pl_columns = [
-#     'M_SUBJECT',
-#     'D_PL'
-# ]
-
-# for column in optional_pl_columns:
-#     if column in studysample_withcuts.columns:
-#         pl_columns.insert(2, column)
-
-
-# pl = (
-#     studysample_withcuts[pl_columns]
-#     .value_counts(dropna=False)
-#     .reset_index(name='count')
-#     .sort_values(
-#         [
-#             'D_SUBJECT',
-#             'D_GRADE_CLEAN',
-#             'PL_CODE'
-#         ],
-#         na_position='last'
-#     )
-#     .reset_index(drop=True)
-# )
 
 
 #------------------------------------------------------------------------------
@@ -1620,7 +1572,9 @@ if STUDY_TYPE in ['EOG', 'SPANISH']:
                     '04': 'FALL '
                 })
             )
-        ),    
+        ),  
+        'MATCH_TYPE'                    : studysample_edited['MATCH_TYPE'].astype('object'), 
+        'MATCH_DESCRIPTION'             : studysample_edited['MATCH_DESCRIPTION'].astype('object'), 
         'AGENCY_CODE'                   : studysample_edited['D_AGENCYCODE'].astype('Int64'),    
         'DISTRICT_BUSINESS_IDENTIFIER'  : studysample_edited['M_DISTRICT_BUSINESS_IDENTIFIER'].astype('object'),    
         'D_DISTRICT_NAME'               : studysample_edited['D_DISTRICTNAME'].astype('object'),    
@@ -1692,7 +1646,9 @@ else:   # study type in EOC/ or other
                     '04': 'FALL '
                 })
             )
-        ),    
+        ), 
+        'MATCH_TYPE'                    : studysample_edited['MATCH_TYPE'].astype('object'), 
+        'MATCH_DESCRIPTION'             : studysample_edited['MATCH_DESCRIPTION'].astype('object'), 
         'AGENCY_CODE'                   : studysample_edited['D_AGENCYCODE'].astype('Int64'),    
         'DISTRICT_BUSINESS_IDENTIFIER'  : studysample_edited['M_DISTRICT_BUSINESS_IDENTIFIER'].astype('object'),           
         # 'D_DISTRICT_NAME'               : studysample_edited['D_DISTRICTNAME'].astype('object'),

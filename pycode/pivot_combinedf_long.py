@@ -1157,21 +1157,6 @@ if not removed_records.empty and "REMOVAL_REASON" in removed_records.columns:
 # SAVE OUTPUT
 # =========================================================
 
-# df_wide.to_parquet(
-#     DATA_ROOT / "OUTPUT" / "df_wide.parquet",
-#     index=False,
-# )
-
-# df_long.to_parquet(
-#     DATA_ROOT / "df_long.parquet",
-#     index=False,
-# )
-
-# removed_records.to_parquet(
-#     DATA_ROOT / "removed_records.parquet",
-#     index=False,
-# )
-
 df_wide.to_parquet(
     OUTDIR / "df_wide.parquet",
     index=False,
@@ -1182,15 +1167,15 @@ df_long.to_parquet(
     index=False,
 )
 
-removed_records.to_parquet(
-    OUTDIR / "removed_records.parquet",
+removed_records.to_excel(
+    OUTDIR / "removed_records.xlsx",
     index=False,
 )
 
 print("\nOutput files written:")
 print(OUTDIR / "df_wide.parquet")
 print(OUTDIR / "df_long.parquet")
-print(OUTDIR / "removed_records.parquet")
+print(OUTDIR / "removed_records.xlsx")
 
 
 

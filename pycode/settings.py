@@ -38,7 +38,7 @@ SCHEMA = 'LINKING_STUDIES'
 #================================================================
 
 # DEFAULT SUFFIXES to be pivoted
-SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
+# SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
 # ------ MI2026 ---------
 # TERM_NUMBER = '202602'      # TERM OF DATA
@@ -73,14 +73,14 @@ SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 # SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
 # ------ OK2026 ---------
-# TERM_NUMBER = '202502'      # TERM OF DATA
-# STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
-# STATE_NAME = 'OKLAHOMA' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
-# STATE_ABR = 'OK'
-# DATA_YEAR = TERM_NUMBER[:4] 
+TERM_NUMBER = '202502'      # TERM OF DATA
+STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
+STATE_NAME = 'OKLAHOMA' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
+STATE_ABR = 'OK'
+DATA_YEAR = TERM_NUMBER[:4] 
 
-# SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", 'RETEST'
-#             ,"SS_CONVERTED","SS_UNCONVERTED"]
+SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", 'RETEST'
+            ,"SS_CONVERTED","SS_UNCONVERTED"]
 
 # ------ PA2026 ---------
 # TERM_NUMBER = '202502'      # TERM OF DATA
@@ -94,11 +94,11 @@ SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
 
 # ------ WI2025 ---------
-TERM_NUMBER = '202502'      # TERM OF DATA
-STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
-STATE_NAME = 'WISCONSIN' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
-STATE_ABR = 'WI'
-DATA_YEAR = TERM_NUMBER[:4] 
+# TERM_NUMBER = '202502'      # TERM OF DATA
+# STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
+# STATE_NAME = 'WISCONSIN' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
+# STATE_ABR = 'WI'
+# DATA_YEAR = TERM_NUMBER[:4] 
 # SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
 
@@ -183,18 +183,17 @@ print("DATA_ROOT =", DATA_ROOT)
 #---------------------------------------------------------------
 DATA_ROOT = Path(DATA_ROOT)
 
-OUTDIR = Path(DATA_ROOT / 'OUTPUT')
 
+# CREATE IN/OUT FOLDERS IF DNE
+OUTDIR = Path(DATA_ROOT / 'OUTPUT')
 ORIGINAL_FILES = DATA_ROOT / "original_files"
-# REJECTED_FILES = DATA_ROOT / "rejected_files"
-# EDITED_FILES = DATA_ROOT  / "edited_files"
 WORKING_FILES = DATA_ROOT / "working_files"
 CUTS_DEMO_FILES = DATA_ROOT / "cuts_demo_files"
 
 
 # 9/10/26 changing file parsing behavior to reduce folders 
 # for folder in [ORIGINAL_FILES, REJECTED_FILES, EDITED_FILES, WORKING_FILES]:
-for folder in [ORIGINAL_FILES, WORKING_FILES, CUTS_DEMO_FILES]:
+for folder in [ORIGINAL_FILES, WORKING_FILES, CUTS_DEMO_FILES, OUTDIR]:
     folder.mkdir(parents=True, exist_ok=True)
 
 
