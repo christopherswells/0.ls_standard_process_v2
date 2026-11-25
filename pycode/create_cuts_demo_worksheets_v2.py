@@ -56,13 +56,13 @@ sex_table_name.replace('"', '')
 pl_table_name.replace('"', '')
 race_table_name.replace('"', '')
 
-print(repr(race_table_name))
+# print(repr(race_table_name))
 
 
 # IN/OUT TABLE NAMES IN SNOWFLAKE
-studysample_table_name = f"{STATE_ABR}{DATA_YEAR}_STUDYSAMPLE_QA"
-# studysample_table_name = f"{STATE_ABR}{DATA_YEAR}_STUDYSAMPLE_{STUDY_TYPE}"
-studysample_qa_table_name = f"{STATE_ABR}{DATA_YEAR}_STUDYSAMPLE_{STUDY_TYPE}_QA"
+input_studysample_table_name = f"{STATE_ABR}{DATA_YEAR}_STUDYSAMPLE_QA"
+studysample_table_name = f"{STATE_ABR}{DATA_YEAR}_STUDYSAMPLE_{STUDY_TYPE}" #out
+studysample_qa_table_name = f"{STATE_ABR}{DATA_YEAR}_STUDYSAMPLE_{STUDY_TYPE}_QA" #out
 
 
 #------------------------------------------------------------------------------
@@ -139,11 +139,13 @@ race_mapping = pd.read_excel(
 
 #------------------------------------------------------------------------------
 # From Snowflake get studysample_df
+# from table st/year_studysample_qa
 #------------------------------------------------------------------------------
+
 
 query = f"""
 SELECT *
-FROM research_prd_grd_db.linking_studies.{studysample_table_name}
+FROM research_prd_grd_db.linking_studies.{input_studysample_table_name}
 WHERE match_type <> 'UNMATCHED'
   AND D_ss IS NOT NULL
   AND settings_study_type = '{SETTINGS_STUDY_TYPE}'
@@ -1590,8 +1592,7 @@ if STUDY_TYPE in ['EOG', 'SPANISH']:
         'IRIT'                          : studysample_edited['M_IRIT'].astype('Int64'),    
         'SEM'                           : studysample_edited['M_SEM'].astype('float64'),    
         'SCALE_SCORE'                   : studysample_edited['SS_ADJ'].astype('Int64'),    
-        
-        # 'SS_ADJ'?-- THIS WAS NOT IN TX EOG
+        'SS_ADJ'                        : studysample_edited['SS_ADJ'].astype('Int64'), 
         
         'PL_CODE'                       : studysample_edited['PL_CODE'].astype('Int64'),    
         'PL_DESC'                       : studysample_edited['PL_DESC'].astype('object'),    
@@ -1670,9 +1671,8 @@ else:   # study type in EOC/ or other
         'IRIT'                          : studysample_edited['M_IRIT'].astype('Int64'),    
         'SEM'                           : studysample_edited['M_SEM'].astype('float64'),    
         # 'SCALE_SCORE'                   : studysample_edited['SS_ADJ'].astype('Int64'), 
-        'SCALE_SCORE'                   : studysample_edited['SS_ADJ'].astype('Int64'), 
+        'SCALE_SCORE'                   : studysample_edited['SS_ADJ'].astype('Int64'),      
         
-        # EOC ONLY?
         'SS_ADJ'                        : studysample_edited['SS_ADJ'].astype('Int64'), 
         
         'PL_CODE'                       : studysample_edited['PL_CODE'].astype('Int64'),    

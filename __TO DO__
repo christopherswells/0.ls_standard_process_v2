@@ -33,5 +33,18 @@ run MAP data (and merge, counts, etc.)  from dynamic table instead of query of b
 (does dynamic table have all filds?)
 
 
-BEST WAY TO BACKUP
 
+
+BEST WAY TO BACKUP-- and create a changelog table run in py .
+----------------------------
+
+create table ok2025_studysample_eog_prededup clone ok2025_studysample_eog;
+
+insert overwrite into ok2025_studysample_eog
+select * from ok2025_studysample_eog_prededup
+qualify row_number() over (partition by student_business_identifier, subject
+                           order by district_file_name, test_event_business_identifier) = 1;
+
+
+------------------------------------
+change exact dups to look at only key fields (two with same score probably ok to keep one)
