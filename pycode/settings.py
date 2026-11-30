@@ -64,14 +64,6 @@ SCHEMA = 'LINKING_STUDIES'
 # map_test_names = []             #comes from settings_xl if defined.  
 
 
-#-------------IL2025------
-# TERM_NUMBER = '202502'      # TERM OF DATA
-# STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
-# STATE_NAME = 'ILLINOIS' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
-# STATE_ABR = 'IL'
-# DATA_YEAR = TERM_NUMBER[:4] 
-# SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
-
 # ------ OK2026 ---------
 # TERM_NUMBER = '202502'      # TERM OF DATA
 # STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
@@ -94,30 +86,29 @@ SCHEMA = 'LINKING_STUDIES'
 
 
 # ------ WI2025 ---------
-TERM_NUMBER = '202502'      # TERM OF DATA
-STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
-STATE_NAME = 'WISCONSIN' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
-STATE_ABR = 'WI'
-DATA_YEAR = TERM_NUMBER[:4] 
-SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
-
-
-# ------ TX2026 ---------
-# TERM_NUMBER = '202602'      # TERM OF DATA
+# TERM_NUMBER = '202502'      # TERM OF DATA
 # STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
-# STATE_NAME = 'TEXAS' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
-# STATE_ABR = 'TX'
+# STATE_NAME = 'WISCONSIN' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
+# STATE_ABR = 'WI'
 # DATA_YEAR = TERM_NUMBER[:4] 
 # SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
-# map_subject_codes = [1,2, 4, 100, 101, 102, 108]  # for initial MAP counts
 
-
-#------ COLORADO-------
+# ------ WI2026 to add 2026 data to 2025 study  ---------
 # TERM_NUMBER = '202602'      # TERM OF DATA
 # STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
-# STATE_NAME = 'COLORADO' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
-# STATE_ABR = 'CO'
+# STATE_NAME = 'WISCONSIN' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
+# STATE_ABR = 'WI'
 # DATA_YEAR = TERM_NUMBER[:4] 
+# SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
+
+
+# ------ MI2026 run from long template ---------
+TERM_NUMBER = '202602'      # TERM OF DATA
+STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
+STATE_NAME = 'MICHIGAN' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
+STATE_ABR = 'MI'
+DATA_YEAR = TERM_NUMBER[:4] 
+SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
 
 #------ UTAH -------
@@ -137,15 +128,6 @@ SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 # map_subject_codes = [2] #for  MAP counts.  settings_xl will override if exists.
 # map_test_names = ['Growth: Reading 2-5 IN 2023 1.1'] # if SETTINGS_XL not yet created, can get map counts for tests
                     # named here.  Settings_xl will override this if it exists.
-
-
-# ------ LOUISIANNA ---------
-# TERM_NUMBER = '202502'      # TERM OF DATA
-# STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
-# STATE_NAME = 'LOUSIANA' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
-# STATE_ABR = 'LA'
-# DATA_YEAR = TERM_NUMBER[:4] 
-# SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
 
 # ------ MAINE ---------
@@ -284,6 +266,8 @@ OUTPUT = DATA_ROOT / "output"
 
 #INPUT FILES
 DATA_TEMPLATE = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_template.xlsx"
+
+DATA_TEMPLATE_LONG = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_template_long.xlsx"
 
 SETTINGS_EXCEL_FILE = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_prep_settings.xlsx"
 
