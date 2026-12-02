@@ -40,18 +40,6 @@ SCHEMA = 'LINKING_STUDIES'
 # DEFAULT SUFFIXES to be pivoted
 # SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 
-# ------ MI2026 ---------
-# TERM_NUMBER = '202602'      # TERM OF DATA
-# STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
-# STATE_NAME = 'MICHIGAN' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
-# STATE_ABR = 'MI'
-# DATA_YEAR = TERM_NUMBER[:4] 
-# SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
-
-# map_subject_codes = [1, 2, 4]  # for initial MAP counts
-# map_test_names = []             #comes from settings_xl if defined.  
-
-
 # ------ GA2026 ---------
 # TERM_NUMBER = '202602'      # TERM OF DATA
 # STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
@@ -184,38 +172,41 @@ OUTMAPCOUNTS = os.path.join(DATA_ROOT , STATE_ABR + DATA_YEAR +'_mapcounts.xlsx'
 
 
 
+#-------------------------------
+# FILES
+#-------------------------------
 
-#------------------------------------------------------------------------------
-#  ADDITIONAL SETTINGS
-#------------------------------------------------------------------------------
+#INPUT FILES
+DATA_TEMPLATE = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_template.xlsx"
 
+DATA_TEMPLATE_LONG = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_template_long.xlsx"
 
-#------------------------------------------------------------------------------
-# SHAREPOINT ROOT
-# ROOT IS ALREADY AT:
-# ...\Projects\<STATE_CAMEL>\<STUDY_YEAR>
-# I forgot-- this is buggy.  working in s: DATA_FILES INSTEAD
-#------------------------------------------------------------------------------
-
-# SHAREPOINT_ROOT = os.path.join(
-#     r'C:\Users\WellsC\OneDrive - HMHCO\Linking Studies - Documents\Projects',
-#     STATE_CAMEL,
-#     STUDY_YEAR
-# )
-
-# #------------------------------------------------------------------------------
-# # SHAREPOINT PSYCH PATH
-# #------------------------------------------------------------------------------
-
-# SHAREPOINT_PSYCH_PATH = os.path.join(
-#     SHAREPOINT_ROOT,
-#     'Psychometrics',
-#     STUDY_TYPE,
-#     'Input'
-# )
+SETTINGS_EXCEL_FILE = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_prep_settings.xlsx"
 
 
 
+#OUTPUT FILES
+OUT_MAP_COUNTS = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_map_counts.xlsx"
+
+OUT_PARTNER_COUNTS = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_partner_counts.xlsx"
+
+
+#adds timestamp to partner counts
+OUT_PARTNER_COUNTS_TS = add_timestamp_to_path(OUT_PARTNER_COUNTS)
+
+DATA_LOG = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_district_data_log.xlsx"
+
+COMBINED_FILE = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_combined_file.xlsx"
+
+
+#TABLES -- SHOULD THESE BE STUDY OR DATA YEAR?
+partner_table_name = ( f"{STATE_ABR}{DATA_YEAR}_PARTNERDATA").upper()
+
+combined_file_table_name = ( f"{STATE_ABR}{DATA_YEAR}_COMBINED_FILE").upper()
+
+settings_table_name = ( f"{STATE_ABR}{DATA_YEAR}_STUDY_SETTINGS").upper()
+
+map_table_name = ( f"{STATE_ABR}{DATA_YEAR}_MAP_DATA").upper()
 
 
 #------------------------------------------------------------------
@@ -250,50 +241,6 @@ def make_versioned_dir(base_path: Path) -> Path:
 OUTPUT = DATA_ROOT / "output"
 # OUTPUT = make_versioned_dir(OUTPUT)
 
-
-# if OUTPUT.exists():
-#     print(f"[ERROR] Output path already exists: {OUTPUT}")
-#     sys.exit(1)
-
-# else:
-#     OUTPUT.mkdir(parents=True, exist_ok=True)
-    
-
-
-#-------------------------------
-# FILES
-#-------------------------------
-
-#INPUT FILES
-DATA_TEMPLATE = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_template.xlsx"
-
-DATA_TEMPLATE_LONG = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_template_long.xlsx"
-
-SETTINGS_EXCEL_FILE = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_prep_settings.xlsx"
-
-
-
-#OUTPUT FILES
-OUT_MAP_COUNTS = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_map_counts.xlsx"
-
-OUT_PARTNER_COUNTS = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_partner_counts.xlsx"
-
-#adds timestamp to partner counts
-OUT_PARTNER_COUNTS_TS = add_timestamp_to_path(OUT_PARTNER_COUNTS)
-
-DATA_LOG = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_district_data_log.xlsx"
-
-COMBINED_FILE = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_combined_file.xlsx"
-
-
-#TABLES -- SHOULD THESE BE STUDY OR DATA YEAR?
-partner_table_name = ( f"{STATE_ABR}{DATA_YEAR}_PARTNERDATA").upper()
-
-combined_file_table_name = ( f"{STATE_ABR}{DATA_YEAR}_COMBINED_FILE").upper()
-
-settings_table_name = ( f"{STATE_ABR}{DATA_YEAR}_STUDY_SETTINGS").upper()
-
-map_table_name = ( f"{STATE_ABR}{DATA_YEAR}_MAP_DATA").upper()
 
 
 
@@ -345,7 +292,7 @@ if settings_xl is not None and not settings_xl.empty:
         #map tests in study        
         map_test_names  =  [k.strip() for k in map_test_grades.keys()]
         
-        
+   
 
 #========================================================
 # SUBJECT NUMBERS FOR MAP Counts if settings.py not exist
