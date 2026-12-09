@@ -38,7 +38,65 @@ SCHEMA = 'LINKING_STUDIES'
 #================================================================
 
 # DEFAULT SUFFIXES to be pivoted
-# SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
+SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
+map_subject_codes = []
+
+long_template_columns = [
+    "state",
+    "districtname",
+    "schoolname",
+    "local_stid",
+    "state_stid",
+    "grade",
+    "term",
+    "lname",
+    "fname",
+    "mname",
+    "dob",
+    "sex",
+    "ethnicity",
+    "race",
+    "SPED",
+    "SEC504",
+    "IEP",
+    "ELL",
+    "FRL",
+    "TESTNAME",
+    "SS",
+    "PLCODE",
+    "PLDESC",
+    "TESTDATE",
+    "RETEST",
+]
+
+long_template_columns = [
+    "state",
+    "districtname",
+    "schoolname",
+    "local_stid",
+    "state_stid",
+    "grade",
+    "term",
+    "lname",
+    "fname",
+    "mname",
+    "dob",
+    "sex",
+    "ethnicity",
+    "race",
+    "SPED",
+    "SEC504",
+    "IEP",
+    "ELL",
+    "FRL",
+    "dsubject_TESTNAME",
+    "dsubject_SS",
+    "dsubject_PLCODE",
+    "dsubject_PLDESC",
+    "TESTDATE",
+    "RETEST",
+]
+
 
 # ------ GA2026 ---------
 # TERM_NUMBER = '202602'      # TERM OF DATA
@@ -96,7 +154,7 @@ STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project 
 STATE_NAME = 'MICHIGAN' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
 STATE_ABR = 'MI'
 DATA_YEAR = TERM_NUMBER[:4] 
-SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
+
 
 
 #------ UTAH -------
@@ -124,6 +182,19 @@ SUFFIXES = ["SS", "PLCODE", "PLDESC", "TESTNAME", "TESTDATE", "RETEST"]
 # STATE_NAME = 'LOUSIANA' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
 # STATE_ABR = 'LA'
 # DATA_YEAR = TERM_NUMBER[:4] 
+
+
+# ------ CALIFORNIA ---------
+# TERM_NUMBER = '202602'      # TERM OF DATA
+# STUDY_YEAR = '2026'         # YEAR STUDY IS CONDUCTED--used in data and project path
+# STATE_NAME = 'CALIFORNIA' 	# FOR QUERY.  ALL CAPS WITH '_' SEPARATING WORDS.
+# STATE_ABR = 'CA'
+# DATA_YEAR = TERM_NUMBER[:4] 
+
+
+#using most codes.  
+map_subject_codes = [1, 2, 4, 5, 7, 12, 100,101,102,103,104,105,106,107,108,109,100]
+
 
 
 #===============================================================
@@ -168,7 +239,7 @@ for folder in [ORIGINAL_FILES, WORKING_FILES, CUTS_DEMO_FILES, OUTDIR]:
 
 
 #full output path + filename
-OUTMAPCOUNTS = os.path.join(DATA_ROOT , STATE_ABR + DATA_YEAR +'_mapcounts.xlsx' )
+OUTMAPCOUNTS = os.path.join(OUTDIR , STATE_ABR + DATA_YEAR +'_mapcounts.xlsx' )
 
 
 
@@ -179,7 +250,7 @@ OUTMAPCOUNTS = os.path.join(DATA_ROOT , STATE_ABR + DATA_YEAR +'_mapcounts.xlsx'
 #INPUT FILES
 DATA_TEMPLATE = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_template.xlsx"
 
-DATA_TEMPLATE_LONG = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_template_long.xlsx"
+# DATA_TEMPLATE_LONG = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_template_long.xlsx"
 
 SETTINGS_EXCEL_FILE = DATA_ROOT / f"{STATE_ABR}{DATA_YEAR}_data_prep_settings.xlsx"
 
@@ -337,10 +408,23 @@ NWEA’s numeric subject code:
 # MAP_TEST_NAMES-- FROM PLANNING FORM sect.1
 # Content areas and grades to include in study 
 # also alignmnet, section 3 for full test names.
+# CAN BE BLANK FOR NO TESTLEVEL COUNTS.
 #=====================================================
-# MAP_TEST_NAMES = [             
+map_test_names = [      
+# 'Growth: Math 6+ CA 2010 1.1'
+# ,'Growth: Math 2-5 CA 2010 1.1'
+# ,'Growth: Math 2-5 CCSS 2010 1.1'
+# ,'Growth: Math 6+ CCSS 2010 1.1'
+# ,'Growth: Reading 6+ CA 2010 1.1'
+# ,'Growth: Reading 2-5 CA 2010 1.1'
+# ,'Growth: Reading 2-5 CCSS 2010 1.1'
+# ,'Growth: Reading 6+ CCSS 2010 1.1'
+# ,'Growth: Science 9-12 Life Science: for use with NGSS 2013 1.1'
+# ,'Growth: Science 9-12: for use with NGSS 2013 1.1'
+# ,'Growth: Science 6-8: for use with NGSS 2013 1.1'
+# ,'Growth: Science 2-5: for use with NGSS 2013 1.1'       
                     
-#     ]
+    ]
 
 
 

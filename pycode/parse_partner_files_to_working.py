@@ -1,537 +1,435 @@
 # -*- coding: utf-8 -*-
-"""Incrementally route partner files from ORIGINAL_FILES to WORKING_FILES.
+"""Incrementally route partner CSV/XLSX files into a flat working folder.
 
-For each logical district file, selection precedence is:
-    1. EDITED working copy
-    2. REJECTED working copy
-    3. Original source file
-
-A logical file is matched by its normalized base name WITHOUT its extension.
-Therefore an original CSV and an edited XLSX with the same base name are one
-lifecycle, and the edited XLSX supersedes the original CSV.
-
-Only .csv and .xlsx files are evaluated.
+Scan originals recursively. Within the same logical filename, prefer an edited
+working copy, then a rejected working copy, then the original. If a previously
+logged original is no longer present, log its withdrawal and remove its working
+copies before processing new submissions. Different names are separate submissions.
+Run one instance at a time, after replacement files have finished copying.
 """
 from __future__ import annotations
 
+import argparse
 from datetime import date
 from pathlib import Path
+import os
 import re
 import shutil
-from typing import Optional
+import stat
+from tempfile import NamedTemporaryFile
 
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 import pandas as pd
 
 try:
-    from pycode.settings import *
-except ModuleNotFoundError:
-    from settings import *
+    from pycode.settings import DATA_LOG, DATA_TEMPLATE, ORIGINAL_FILES, WORKING_FILES
+except ModuleNotFoundError as exc:
+    if exc.name not in {"pycode", "pycode.settings"}:
+        raise
+    from settings import DATA_LOG, DATA_TEMPLATE, ORIGINAL_FILES, WORKING_FILES
 
 
-REJECTED_PREFIX = "REJECTED_"
-EDITED_PREFIX = "EDITED_"
 SUPPORTED_SUFFIXES = {".csv", ".xlsx"}
-METADATA_COLUMNS = ("filenameFromDistrict", "agency_code")
+METADATA_COLUMNS = {"filenamefromdistrict", "agency_code"}
+REMOVED = "REMOVED_FROM_ORIGINALS"
+WORKING_ONLY = "(working only)"
+ROUTED_STATUSES = {
+    "WORKING", "EDITED_WORKING", "REJECTED_UNREADABLE",
+    "REJECTED_WORKING_FOLDER", REMOVED,
+}
 LOG_COLUMNS = [
-    "original_file",
-    "date_received",
-    "working_date",
-    "non_blank_records",
-    "PASSED",
-    "STATUS",
-    "notes",
-    "notes2",
+    "original_file", "date_received", "working_date", "non_blank_records",
+    "PASSED", "STATUS", "notes", "notes2", "source_relative_path",
+    "removed_date", "status_before_removal", "passed_before_removal",
 ]
-LEGACY_DATE_COLUMN = "date_ingested"
-
-# Accept EDITED_, edited --, ReJeCtEd___, etc.
-STATUS_TOKEN_PATTERN = re.compile(
-    r"^\s*(?P<status>REJECTED|EDITED)(?P<delimiter>[^A-Za-z0-9]+)",
-    re.IGNORECASE,
-)
+STATUS_PREFIX = re.compile(r"^\s*(REJECTED|EDITED)[^A-Za-z0-9]+", re.IGNORECASE)
+AGENCY_CODE = re.compile(r"(?:^|[ _-])(\d+)$")
+MISSING_PLACEHOLDERS = {"", "-", "--", "NA", "<NA>", "N/A", "NULL", "NONE"}
 
 
-def ensure_dirs(*folders: Path) -> None:
-    for folder in folders:
-        folder.mkdir(parents=True, exist_ok=True)
+def clean_name(filename: str) -> tuple[str, set[str]]:
+    statuses = set()
+    while match := STATUS_PREFIX.match(filename):
+        statuses.add(match.group(1).upper())
+        filename = filename[match.end():]
+    return filename, statuses
 
 
-def is_supported_file(path: Path) -> bool:
-    return (
-        path.is_file()
-        and not path.name.startswith(".")
-        and not path.name.startswith("~$")
-        and path.suffix.lower() in SUPPORTED_SUFFIXES
-    )
+def logical_key(filename: str) -> str:
+    return Path(clean_name(filename)[0]).stem.strip().casefold()
 
 
-def read_excel(path: Path) -> pd.DataFrame:
-    return pd.read_excel(path, dtype=str, sheet_name=0, engine="openpyxl")
+def candidate_name(name: str) -> bool:
+    return not name.startswith((".", "~$")) and Path(name).suffix.lower() in SUPPORTED_SUFFIXES
 
 
-def read_csv(path: Path) -> pd.DataFrame:
-    for encoding in ("utf-8-sig", "utf-8", "cp1252"):
-        try:
-            return pd.read_csv(path, dtype=str, encoding=encoding)
-        except UnicodeDecodeError:
-            continue
-    return pd.read_csv(path, dtype=str, encoding_errors="replace")
+def regular_candidate(path: Path) -> bool:
+    return candidate_name(path.name) and stat.S_ISREG(path.lstat().st_mode)
+
+
+def newest(paths: list[Path]) -> Path:
+    return min(paths, key=lambda p: (-p.stat().st_mtime_ns, p.name.casefold(), p.name))
+
+
+def scan_originals(root: Path) -> dict[str, Path]:
+    """Return a complete inventory or raise; never reconcile a partial scan."""
+    def fail(error: OSError) -> None:
+        raise error
+
+    grouped: dict[str, list[Path]] = {}
+    for folder, dirs, names in os.walk(root, followlinks=False, onerror=fail):
+        parent = Path(folder)
+        dirs[:] = sorted(d for d in dirs if not d.startswith((".", "~$")))
+        for dirname in dirs:
+            if (parent / dirname).is_symlink():
+                raise ValueError(f"Linked original directory cannot be inventoried: {parent / dirname}")
+        for name in names:
+            if not candidate_name(name):
+                continue
+            path = parent / name
+            if path.is_symlink():
+                raise ValueError(f"Linked original file cannot be inventoried: {path}")
+            if regular_candidate(path):
+                grouped.setdefault(logical_key(name), []).append(path)
+
+    # Downstream files still share one flat working folder. Fail instead of
+    # overwriting or silently skipping two submissions with the same base name.
+    for paths in grouped.values():
+        if len({p.parent for p in paths}) > 1:
+            names = ", ".join(str(p.relative_to(root)) for p in sorted(paths))
+            raise ValueError(f"Duplicate base name in different original folders: {names}")
+    return {key: newest(paths) for key, paths in grouped.items()}
+
+
+def scan_working(root: Path, excluded: set[Path]) -> dict[str, list[Path]]:
+    grouped: dict[str, list[Path]] = {}
+    for path in root.iterdir():
+        if path not in excluded and regular_candidate(path):
+            grouped.setdefault(logical_key(path.name), []).append(path)
+    return grouped
 
 
 def read_file(path: Path) -> pd.DataFrame:
-    suffix = path.suffix.lower()
-    if suffix == ".csv":
-        return read_csv(path)
-    if suffix == ".xlsx":
-        return read_excel(path)
+    if path.suffix.lower() == ".xlsx":
+        return pd.read_excel(path, dtype=str, sheet_name=0, engine="openpyxl")
+    if path.suffix.lower() == ".csv":
+        for encoding in ("utf-8-sig", "utf-8", "cp1252"):
+            try:
+                return pd.read_csv(path, dtype=str, encoding=encoding)
+            except UnicodeDecodeError:
+                continue
+        return pd.read_csv(path, dtype=str, encoding_errors="replace")
     raise ValueError(f"Unsupported file type: {path.name}")
 
 
-def write_file(df: pd.DataFrame, path: Path) -> Path:
-    """Clean nulls/illegal XML characters and write CSV or Excel."""
-    if path.suffix.lower() not in SUPPORTED_SUFFIXES:
-        raise ValueError(f"Unsupported output file type: {path.name}")
+def source_only(df: pd.DataFrame) -> pd.DataFrame:
+    return df.loc[:, [str(c).casefold() not in METADATA_COLUMNS for c in df.columns]].copy()
 
+
+def nonblank_records(df: pd.DataFrame) -> int:
+    return int(df.replace(r"^\s*$", pd.NA, regex=True).dropna(how="all").shape[0])
+
+
+def find_agency_code(filename: str, original: Path | None, root: Path) -> str | None:
+    # The filename wins; otherwise use the nearest containing folder with a code.
+    folder_parts = original.relative_to(root).parts[:-1] if original is not None else ()
+    for name in (Path(filename).stem, *reversed(folder_parts)):
+        if match := AGENCY_CODE.search(name):
+            return match.group(1)
+    return None
+
+
+def prepare_output(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy().astype(object)
-    missing_placeholders = {"", "-", "--", "NA", "<NA>", "N/A", "NULL", "NONE"}
+    df.columns = [ILLEGAL_CHARACTERS_RE.sub("", str(c)) for c in df.columns]
 
-    cleaned_columns = []
-    for column in df.columns:
-        cleaned_columns.append(ILLEGAL_CHARACTERS_RE.sub("", str(column)))
-    df.columns = cleaned_columns
-
-    def clean_cell(value):
+    def clean(value):
         if pd.isna(value):
             return ""
         if isinstance(value, str):
-            if value.strip().upper() in missing_placeholders:
+            if value.strip().upper() in MISSING_PLACEHOLDERS:
                 return ""
             return ILLEGAL_CHARACTERS_RE.sub("", value)
         return value
 
     mapper = getattr(df, "map", None)
-    df = mapper(clean_cell) if mapper is not None else df.applymap(clean_cell)
+    return mapper(clean) if mapper is not None else df.applymap(clean)
 
-    if path.suffix.lower() == ".csv":
-        df.to_csv(path, index=False)
+
+def atomic_write(target: Path, writer, old_copy: Path | None = None) -> None:
+    """Write in the destination folder; replace only after a successful write."""
+    with NamedTemporaryFile(dir=target.parent, prefix=".routing_", suffix=target.suffix,
+                            delete=False) as handle:
+        temp = Path(handle.name)
+    try:
+        writer(temp)
+        # On a case-insensitive filesystem, use the existing spelling for the
+        # atomic write, then normalize the name without deleting the new output.
+        if old_copy is not None and old_copy.name != target.name and old_copy == target:
+            temp.replace(old_copy)
+            old_copy.rename(target)
+        else:
+            temp.replace(target)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def write_routed(df: pd.DataFrame, target: Path, old_copy: Path | None) -> None:
+    df = prepare_output(df)
+    if target.suffix.lower() == ".csv":
+        atomic_write(target, lambda path: df.to_csv(path, index=False), old_copy)
     else:
-        df.to_excel(path, index=False, engine="openpyxl", na_rep="")
-    return path
+        atomic_write(target, lambda path: df.to_excel(
+            path, index=False, engine="openpyxl", na_rep=""), old_copy)
 
 
-def extract_agency_code(filename: str) -> Optional[str]:
-    match = re.search(
-        r"(?:^|[ _-])(\d+)(?=\.(?:xlsx|csv)$)",
-        filename,
-        re.IGNORECASE,
-    )
-    return match.group(1) if match else None
-
-
-def lifecycle_statuses(filename: str) -> tuple[str, ...]:
-    remaining = str(filename)
-    statuses = []
-    while True:
-        match = STATUS_TOKEN_PATTERN.match(remaining)
-        if not match:
-            break
-        statuses.append(match.group("status").upper())
-        remaining = remaining[match.end():]
-    return tuple(statuses)
-
-
-def original_filename(filename: str) -> str:
-    """Remove all leading EDITED/REJECTED tokens but retain the extension."""
-    remaining = str(filename)
-    while True:
-        match = STATUS_TOKEN_PATTERN.match(remaining)
-        if not match:
-            return remaining
-        remaining = remaining[match.end():]
-
-
-def has_status(filename: str, status: str) -> bool:
-    return status.rstrip("_ -").upper() in lifecycle_statuses(filename)
-
-
-def is_edited_lifecycle(filename: str) -> bool:
-    return has_status(filename, "EDITED")
-
-
-def rejected_filename(filename: str) -> str:
-    base = original_filename(filename)
-    return (
-        REJECTED_PREFIX + EDITED_PREFIX + base
-        if is_edited_lifecycle(filename)
-        else REJECTED_PREFIX + base
-    )
-
-
-def edited_filename(filename: str) -> str:
-    return EDITED_PREFIX + original_filename(filename)
-
-
-def logical_file_key(filename: str) -> str:
-    """Match lifecycle versions independent of prefix, case, and extension."""
-    unprefixed = original_filename(filename)
-    return Path(unprefixed).stem.strip().casefold()
-
-
-def source_columns(df: pd.DataFrame) -> list:
-    metadata = {column.casefold() for column in METADATA_COLUMNS}
-    return [
-        column for column in df.columns
-        if str(column).casefold() not in metadata
-    ]
-
-
-def source_only(df: pd.DataFrame) -> pd.DataFrame:
-    return df.loc[:, source_columns(df)].copy()
-
-
-def partner_column_count(df: pd.DataFrame) -> int:
-    return len(source_columns(df))
-
-
-def nonblank_record_count(df: pd.DataFrame) -> int:
-    cleaned = source_only(df).replace(r"^\s*$", pd.NA, regex=True)
-    return int(cleaned.dropna(how="all").shape[0])
-
-
-def add_metadata(df: pd.DataFrame, district_filename: str) -> pd.DataFrame:
-    output = source_only(df)
-    output["filenameFromDistrict"] = district_filename
-    output["agency_code"] = pd.Series(
-        extract_agency_code(district_filename),
-        index=output.index,
-        dtype="string",
-    )
-    return output
-
-
-def same_path(left: Path, right: Path) -> bool:
-    return str(left.resolve()).casefold() == str(right.resolve()).casefold()
-
-
-def remove_conflict(target: Path, current: Optional[Path] = None) -> None:
-    for item in target.parent.iterdir():
-        if not item.is_file():
-            continue
-        if current is not None and same_path(item, current):
-            continue
-        if item.name.casefold() == target.name.casefold():
-            item.unlink()
-
-
-def rename_working(source: Path, new_name: str) -> Path:
-    target = source.with_name(new_name)
-    if source.name == target.name:
-        return source
-    remove_conflict(target, current=source)
-    if same_path(source, target):
-        temporary = source.with_name("__tmp_case_change__" + source.name)
-        counter = 0
-        while temporary.exists():
-            counter += 1
-            temporary = source.with_name(
-                f"__tmp_case_change__{counter}_{source.name}"
-            )
-        source.replace(temporary)
-        try:
-            temporary.replace(target)
-        except Exception:
-            if temporary.exists() and not source.exists():
-                temporary.replace(source)
-            raise
-    else:
-        source.replace(target)
-    return target
-
-
-def remove_other_versions(identity_filename: str, keep: Path) -> None:
-    key = logical_file_key(identity_filename)
-    for item in WORKING_FILES.iterdir():
-        if not is_supported_file(item) or same_path(item, keep):
-            continue
-        if logical_file_key(item.name) == key:
-            item.unlink()
-            print(f"REMOVED SUPERSEDED VERSION: {item.name}")
-
-
-def is_missing(value) -> bool:
-    return pd.isna(value) or (
-        isinstance(value, str) and not value.strip()
-    )
+def missing(value) -> bool:
+    return bool(pd.isna(value)) or (isinstance(value, str) and not value.strip())
 
 
 def load_log(path: Path) -> pd.DataFrame:
-    log = (
-        pd.read_excel(path, dtype="string", engine="openpyxl")
-        if path.exists()
-        else pd.DataFrame(columns=LOG_COLUMNS)
-    )
-    if "date_received" not in log.columns:
-        log["date_received"] = (
-            log[LEGACY_DATE_COLUMN]
-            if LEGACY_DATE_COLUMN in log.columns
-            else pd.NA
-        )
-    elif LEGACY_DATE_COLUMN in log.columns:
-        blank = (
-            log["date_received"].isna()
-            | log["date_received"].fillna("").str.strip().eq("")
-        )
-        log.loc[blank, "date_received"] = log.loc[blank, LEGACY_DATE_COLUMN]
-
-    for column in LOG_COLUMNS:
-        if column not in log.columns:
-            log[column] = pd.NA
-
-    # Do NOT strip lifecycle prefixes here. The log displays the actual routed
-    # filename: original, EDITED_..., or REJECTED_....
-    extras = [column for column in log.columns if column not in LOG_COLUMNS]
-    return log[LOG_COLUMNS + extras]
+    log = (pd.read_excel(path, dtype="string", engine="openpyxl")
+           if path.exists() else pd.DataFrame(columns=LOG_COLUMNS))
+    for col in LOG_COLUMNS:
+        if col not in log:
+            log[col] = pd.NA
+    if "date_ingested" in log:
+        blank = log["date_received"].map(missing)
+        log.loc[blank, "date_received"] = log.loc[blank, "date_ingested"]
+    return log[LOG_COLUMNS + [col for col in log.columns if col not in LOG_COLUMNS]]
 
 
 def save_log(log: pd.DataFrame, path: Path) -> None:
-    temporary = path.with_suffix(".tmp.xlsx")
-    log.to_excel(temporary, index=False, engine="openpyxl", na_rep="")
-    temporary.replace(path)
+    atomic_write(path, lambda temp: log.to_excel(temp, index=False, engine="openpyxl", na_rep=""))
 
 
-def log_mask(log: pd.DataFrame, filename: str) -> pd.Series:
-    """Find the lifecycle row independent of prefix and file extension."""
-    if log.empty:
-        return pd.Series(False, index=log.index, dtype=bool)
-    target = logical_file_key(filename)
-    names = log["original_file"].astype("string").fillna("")
-    return names.map(lambda value: logical_file_key(value) == target)
+def index_log(log: pd.DataFrame) -> dict[str, list[int]]:
+    rows: dict[str, list[int]] = {}
+    for idx, name in log["original_file"].items():
+        if not missing(name) and (key := logical_key(str(name))):
+            rows.setdefault(key, []).append(idx)
+    return rows
 
 
-def already_logged(log: pd.DataFrame, filename: str) -> bool:
-    return bool(log_mask(log, filename).any())
-
-
-def upsert_log(
-    log,
-    display_filename,
-    received_date,
-    working_date,
-    records,
-    passed,
-    status,
-    note,
-    update_received=True,
-):
-    """Update one lifecycle row and display the actual routed filename."""
-    display_filename = str(display_filename)
-    record_text = str(records) if not is_missing(records) else pd.NA
-    passed_text = passed if not is_missing(passed) else pd.NA
-    mask = log_mask(log, display_filename)
-
-    if not mask.any():
-        row = {column: pd.NA for column in log.columns}
-        row.update(
-            {
-                "original_file": display_filename,
-                "date_received": received_date if update_received else pd.NA,
-                "working_date": working_date,
-                "non_blank_records": record_text,
-                "PASSED": passed_text,
-                "STATUS": status,
-                "notes": note,
-                "notes2": pd.NA,
-            }
-        )
-        return pd.concat([log, pd.DataFrame([row])], ignore_index=True)
-
-    idx = log.index[mask][0]
-    log.at[idx, "original_file"] = display_filename
-    if (
-        update_received
-        and not is_missing(received_date)
-        and is_missing(log.at[idx, "date_received"])
-    ):
-        log.at[idx, "date_received"] = received_date
-    if not is_missing(working_date):
-        log.at[idx, "working_date"] = working_date
-    if not is_missing(record_text):
-        log.at[idx, "non_blank_records"] = record_text
-    if not is_missing(passed_text):
-        log.at[idx, "PASSED"] = passed_text
-    log.at[idx, "STATUS"] = status
-    if not is_missing(note) and is_missing(log.at[idx, "notes"]):
-        log.at[idx, "notes"] = note
-    return log
-
-
-def _newest(paths: list[Path]) -> Path:
-    return sorted(
-        paths,
-        key=lambda path: (-path.stat().st_mtime_ns, path.name.casefold()),
-    )[0]
-
-
-def selected_candidates() -> list[tuple[str, Path, str]]:
-    """Select one source per logical file using edited > rejected > original."""
-    originals: dict[str, list[Path]] = {}
-    edited: dict[str, list[Path]] = {}
-    rejected: dict[str, list[Path]] = {}
-
-    for path in ORIGINAL_FILES.iterdir():
-        if is_supported_file(path):
-            originals.setdefault(logical_file_key(path.name), []).append(path)
-
-    for path in WORKING_FILES.iterdir():
-        if not is_supported_file(path):
+def reconcile_removed(log, rows, originals, working, today, log_path,
+                      *, dry_run=False, confirmed=None) -> None:
+    """Save withdrawal history before deleting any corresponding working file."""
+    pending = {}
+    changed = False
+    if confirmed is not None:
+        key = logical_key(confirmed)
+        if key in originals:
+            raise ValueError(f"Not withdrawn: an original still exists for {confirmed}")
+        if key not in rows:
+            idx = len(log)
+            log.loc[idx] = [pd.NA] * len(log.columns)
+            log.at[idx, "original_file"] = confirmed
+            log.at[idx, "notes"] = "Withdrawal explicitly confirmed; no previous log row found."
+            rows[key] = [idx]
+    for key, indices in rows.items():
+        if key in originals:
             continue
-        key = logical_file_key(path.name)
-        statuses = lifecycle_statuses(path.name)
+        for idx in indices:
+            prior = str(log.at[idx, "STATUS"]).strip().upper()
+            source_path = str(log.at[idx, "source_relative_path"])
+            explicitly_confirmed = confirmed is not None and logical_key(confirmed) == key
+            if not explicitly_confirmed and (prior not in ROUTED_STATUSES or source_path == WORKING_ONLY):
+                continue
+            if explicitly_confirmed and source_path == WORKING_ONLY:
+                log.at[idx, "source_relative_path"] = pd.NA
+                changed = True
+            pending[key] = str(log.at[idx, "original_file"])
+            if prior == REMOVED:
+                continue
+            log.at[idx, "status_before_removal"] = log.at[idx, "STATUS"]
+            log.at[idx, "passed_before_removal"] = log.at[idx, "PASSED"]
+            log.at[idx, "removed_date"] = today
+            log.at[idx, "PASSED"] = pd.NA
+            log.at[idx, "STATUS"] = REMOVED
+            changed = True
+            print(f"{'WOULD MARK ' if dry_run else ''}{REMOVED}: {pending[key]}")
+    if changed and not dry_run:
+        save_log(log, log_path)
+    for key in pending:
+        for path in working.pop(key, []):
+            if dry_run:
+                print(f"WOULD REMOVE STALE WORKING COPY: {path.name}")
+            else:
+                path.unlink(missing_ok=True)
+                print(f"REMOVED STALE WORKING COPY: {path.name}")
+
+
+def select_candidate(original: Path | None, copies: list[Path]) -> tuple[Path | None, str]:
+    edited, rejected = [], []
+    for path in copies:
+        _, statuses = clean_name(path.name)
         if "EDITED" in statuses:
-            edited.setdefault(key, []).append(path)
+            edited.append(path)
         elif "REJECTED" in statuses:
-            rejected.setdefault(key, []).append(path)
-
-    selections = []
-    for key in sorted(set(originals) | set(edited) | set(rejected)):
-        if key in edited:
-            selected = _newest(edited[key])
-            lifecycle = "edited"
-        elif key in rejected:
-            selected = _newest(rejected[key])
-            lifecycle = "rejected"
-        else:
-            selected = _newest(originals[key])
-            lifecycle = "original"
-
-        # Preserve the district's original submitted filename for metadata when
-        # an original exists, even if an XLSX edit supersedes a CSV original.
-        district_filename = (
-            _newest(originals[key]).name
-            if key in originals
-            else original_filename(selected.name)
-        )
-        selections.append((district_filename, selected, lifecycle))
-        print(
-            f"SELECTED {lifecycle.upper()}: {selected.name} "
-            f"for lifecycle {key}"
-        )
-
-    return selections
+            rejected.append(path)
+    if edited:
+        return newest(edited), "edited"
+    if rejected:
+        return newest(rejected), "rejected"
+    return original, "original"
 
 
-def process_selected_files(expected: int, log: pd.DataFrame) -> pd.DataFrame:
-    today = date.today().isoformat()
+def update_log(log, rows, key, output_name, source_path, today, lifecycle,
+               status, passed, records=None, note=None) -> None:
+    indices = rows.get(key, [])
+    if indices:
+        idx = next((i for i in indices if str(log.at[i, "STATUS"]) != REMOVED), indices[0])
+    else:
+        idx = len(log)
+        log.loc[idx] = [pd.NA] * len(log.columns)
+        rows[key] = [idx]
+    restored = str(log.at[idx, "STATUS"]) == REMOVED
+    log.at[idx, "original_file"] = output_name
+    log.at[idx, "source_relative_path"] = source_path
+    log.at[idx, "STATUS"] = status
+    log.at[idx, "PASSED"] = "YES" if passed else "NO"
+    if lifecycle == "original" and missing(log.at[idx, "date_received"]):
+        log.at[idx, "date_received"] = today
+    if passed or lifecycle != "original":
+        log.at[idx, "working_date"] = today
+    elif restored:
+        log.at[idx, "working_date"] = pd.NA
+    if records is not None:
+        log.at[idx, "non_blank_records"] = str(records)
+    elif restored:
+        log.at[idx, "non_blank_records"] = pd.NA
+    if note is not None and missing(log.at[idx, "notes"]):
+        log.at[idx, "notes"] = note
 
-    for district_filename, source, lifecycle in selected_candidates():
-        if lifecycle == "original" and already_logged(log, source.name):
-            print(f"SKIPPED ALREADY PROCESSED: {source.name}")
+
+def process_selected_files(expected, log, rows, originals, working, original_root, working_root,
+                           today, excluded, *, dry_run=False) -> None:
+    for key in sorted(originals.keys() | working.keys()):
+        original = originals.get(key)
+        copies = working.get(key, [])
+        source, lifecycle = select_candidate(original, copies)
+        if source is None:
             continue
+        relative = original.relative_to(original_root).as_posix() if original else WORKING_ONLY
+        if lifecycle == "original":
+            active = [idx for idx in rows.get(key, [])
+                      if str(log.at[idx, "STATUS"]).strip().upper() == "WORKING"
+                      and any(str(log.at[idx, "original_file"]).casefold() == p.name.casefold()
+                              for p in copies)
+                      and (missing(log.at[idx, "source_relative_path"])
+                           or str(log.at[idx, "source_relative_path"]).casefold() == relative.casefold())]
+            if active:
+                # Backfill paths for old log entries, without re-reading active originals.
+                for idx in active:
+                    log.at[idx, "source_relative_path"] = relative
+                print(f"SKIPPED ALREADY PROCESSED: {relative}")
+                continue
 
-        is_rework = lifecycle in {"edited", "rejected"}
-
+        if original is None:
+            print(f"NO MATCHING ORIGINAL (not removed without withdrawal evidence): {source.name}")
+        print(f"CHECKING {lifecycle.upper()}: {relative if original is not None else source.name}")
+        base, statuses = clean_name(source.name)
+        rejected_name = "REJECTED_" + ("EDITED_" if "EDITED" in statuses else "") + base
+        district_filename = original.name if original else base
+        records, note = None, None
         try:
-            df = read_file(source)
+            data = read_file(source)
         except Exception as exc:
-            target = WORKING_FILES / rejected_filename(source.name)
-            remove_conflict(
-                target,
-                current=source if source.parent == WORKING_FILES else None,
-            )
-            if source.parent == WORKING_FILES:
-                output = rename_working(source, target.name)
-            else:
-                shutil.copy2(source, target)
-                output = target
-            log = upsert_log(
-                log,
-                output.name,
-                today if not is_rework else pd.NA,
-                today if is_rework else pd.NA,
-                pd.NA,
-                "NO",
-                "REJECTED_UNREADABLE",
-                f"unable_to_read_as_excel_or_csv={type(exc).__name__}",
-                update_received=not is_rework,
-            )
-            print(f"REJECTED UNREADABLE: {source.name} -> {output.name}")
-            continue
-
-        received = partner_column_count(df)
-        records = nonblank_record_count(df)
-        passed = received == expected
-
-        print(
-            f"COLUMN CHECK: {source.name}; "
-            f"expected={expected}; received={received}"
-        )
-
-        if passed:
-            if lifecycle == "original":
-                target = WORKING_FILES / source.name
-                status = "WORKING"
-            else:
-                # Preserve the edited file's extension, so an edited XLSX remains
-                # XLSX even when the district original was CSV.
-                target = WORKING_FILES / edited_filename(source.name)
-                status = "EDITED_WORKING"
-
-            remove_conflict(
-                target,
-                current=source if source.parent == WORKING_FILES else None,
-            )
-            if source.parent == WORKING_FILES and not same_path(source, target):
-                source = rename_working(source, target.name)
-                target = source
-
-            written = write_file(add_metadata(df, district_filename), target)
-            remove_other_versions(source.name, Path(written))
-            log = upsert_log(
-                log,
-                Path(written).name,
-                today if not is_rework else pd.NA,
-                today,
-                records,
-                "YES",
-                status,
-                pd.NA,
-                update_received=not is_rework,
-            )
-            print(f"PASSED: {source.name} -> {Path(written).name}")
-            continue
-
-        target = WORKING_FILES / rejected_filename(source.name)
-        if source.parent == WORKING_FILES:
-            source = rename_working(source, target.name)
-            target = source
+            passed, status = False, "REJECTED_UNREADABLE"
+            target = working_root / rejected_name
+            note = f"unable_to_read_as_excel_or_csv={type(exc).__name__}"
+            print(f"READ FAILED: {source.name}; {type(exc).__name__}: {exc}")
+            data = None
         else:
-            remove_conflict(target)
+            data = source_only(data)
+            received = data.shape[1]
+            records = nonblank_records(data)
+            passed = received == expected
+            print(f"COLUMN CHECK: {source.name}; expected={expected}; received={received}")
+            if passed:
+                is_original = lifecycle == "original"
+                target = working_root / (source.name if is_original else "EDITED_" + base)
+                status = "WORKING" if is_original else "EDITED_WORKING"
+                data["filenameFromDistrict"] = district_filename
+                data["agency_code"] = pd.Series(find_agency_code(district_filename, original, original_root),
+                                                index=data.index, dtype="string")
+            else:
+                target = working_root / rejected_name
+                status = "REJECTED_WORKING_FOLDER"
+                note = f"expected_cols={expected}; received_cols={received}"
 
-        written = write_file(source_only(df), target)
-        remove_other_versions(source.name, Path(written))
-        log = upsert_log(
-            log,
-            Path(written).name,
-            today if not is_rework else pd.NA,
-            today if is_rework else pd.NA,
-            records,
-            "NO",
-            "REJECTED_WORKING_FOLDER",
-            f"expected_cols={expected}; received_cols={received}",
-            update_received=not is_rework,
-        )
-        print(f"FAILED FIELD CHECK: {source.name} -> {Path(written).name}")
+        if target in excluded or target.resolve() in excluded or target.is_symlink():
+            raise ValueError(f"Unsafe working destination: {target}")
+        old_copy = next((path for path in copies if path == target), None)
+        if dry_run:
+            print(f"WOULD ROUTE {status}: {source.name} -> {target.name}")
+            for path in copies:
+                if path != target:
+                    print(f"WOULD REMOVE SUPERSEDED VERSION: {path.name}")
+            continue
+        if data is not None:
+            write_routed(data, target, old_copy)
+        elif source != target or source.name != target.name:
+            atomic_write(target, lambda temp: shutil.copy2(source, temp), old_copy)
+        for path in copies:
+            if path != target:
+                path.unlink(missing_ok=True)
+                print(f"REMOVED SUPERSEDED VERSION: {path.name}")
+        update_log(log, rows, key, target.name, relative, today, lifecycle,
+                   status, passed, records, note)
+        print(f"{status}: {source.name} -> {target.name}")
 
-    return log
+
+def main(*, dry_run=False, confirmed=None) -> None:
+    print("Partner file routing: diagnostic version" + (" (DRY RUN)" if dry_run else ""), flush=True)
+    original_root = Path(ORIGINAL_FILES).resolve(strict=True)
+    working_root = Path(WORKING_FILES).resolve()
+    log_path = Path(DATA_LOG).resolve()
+    template = Path(DATA_TEMPLATE).resolve(strict=True)
+    if not original_root.is_dir():
+        raise NotADirectoryError(original_root)
+    if (original_root == working_root or original_root in working_root.parents
+            or working_root in original_root.parents):
+        raise ValueError("The original and working folders must be separate, non-nested folders.")
+    if log_path == template:
+        raise ValueError("The data log and template must be different files.")
+    if any(original_root in p.parents for p in (log_path, template)):
+        raise ValueError("Keep the data log and template outside the original submissions folder.")
+
+    print(f"Originals: {original_root}\nWorking: {working_root}\nLog: {log_path}\nTemplate: {template}")
+    originals = scan_originals(original_root)
+    print(f"Found {len(originals)} logical original files, including {sum(p.parent != original_root for p in originals.values())} in subfolders.")
+    expected = source_only(read_file(template)).shape[1]
+    if expected == 0:
+        raise ValueError("The template contains no partner-data columns.")
+    print(f"Template partner-data column count = {expected}")
+    if not dry_run:
+        working_root.mkdir(parents=True, exist_ok=True)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+    excluded = {log_path, template}
+    working = scan_working(working_root, excluded) if working_root.exists() else {}
+    log = load_log(log_path)
+    rows = index_log(log)
+    today = date.today().isoformat()
+    reconcile_removed(log, rows, originals, working, today, log_path,
+                      dry_run=dry_run, confirmed=confirmed)
+    process_selected_files(expected, log, rows, originals, working, original_root,
+                           working_root, today, excluded, dry_run=dry_run)
+    if dry_run:
+        print("Dry run complete. No files or log entries were changed.")
+        return
+    save_log(log, log_path)
+    print(f"Log saved to: {log_path}")
+    print("Done.")
 
 
 if __name__ == "__main__":
-    ensure_dirs(ORIGINAL_FILES, WORKING_FILES)
-    log_df = load_log(DATA_LOG)
-    expected_columns = partner_column_count(read_file(DATA_TEMPLATE))
-    print(f"Template partner-data column count = {expected_columns}")
-    log_df = process_selected_files(expected_columns, log_df)
-    save_log(log_df, DATA_LOG)
-    print(f"Log saved to: {DATA_LOG}")
-    print("Done.")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dry-run", action="store_true", help="Preview actions without writing or deleting.")
+    parser.add_argument("--confirm-withdrawn", metavar="FILENAME",
+                        help="Confirm one original filename was withdrawn, even if its log row cannot prove it.")
+    args = parser.parse_args()
+    name = args.confirm_withdrawn
+    if name is not None and (not candidate_name(name) or "/" in name or "\\" in name or not logical_key(name)):
+        parser.error("--confirm-withdrawn expects a CSV or XLSX filename, without a folder path.")
+    main(dry_run=args.dry_run, confirmed=name)
